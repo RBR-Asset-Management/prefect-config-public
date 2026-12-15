@@ -63,6 +63,8 @@ deploy.deploy()
 
 - [Deploy não-interativo (agentes de IA e automação)](docs/deploy-nao-interativo.md)
   — como rodar o deploy de forma autônoma sem perder as proteções dos prompts.
+- [Código do flow na imagem Docker (`DockerSourceStrategy`)](docs/deploy-codigo-na-imagem.md)
+  — como publicar sem clone do GitHub a cada run.
 - [Deploy em worker process (`ProcessDeploy`)](docs/deploy-process.md) — como
   rodar flows direto no worker, sem Docker.
 - [Migração para auto-install de dependências (1.0.0)](docs/migracao-auto-install.md)

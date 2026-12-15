@@ -238,7 +238,11 @@ As propriedades `resolved_github_url`, `resolved_branch` e `resolved_repo_root` 
 
 ### 4.4 `DockerSourceStrategy`
 
-Esqueleto futuro. Ambos os métodos lançam `NotImplementedError` com mensagem orientativa. Não contém lógica.
+Estratégia para flows cujo código está embutido na imagem Docker do deploy. O construtor recebe `entrypoint: str`, obrigatório: o caminho do arquivo do flow dentro da imagem, relativo ao `WORKDIR` dela, com `/` como separador. Vazio lança `ValueError` (`ValidationMessages.DOCKER_ENTRYPOINT_REQUIRED`); com barra invertida, `ValueError` (`DOCKER_ENTRYPOINT_NOT_POSIX`). `build()` retorna `None`. `resolve_entrypoint(flow_func)` devolve o entrypoint como veio quando ele já traz `:funcao`; senão acrescenta o nome da função subjacente (via `_get_underlying_function`), o que permite uma estratégia só para vários flows do mesmo arquivo.
+
+Quando a `source_strategy` é `DockerSourceStrategy`, o `BaseDeploy` aplica no `__init__` (passo 6c, depois de instanciar as estratégias e antes de resolver o entrypoint): (a) a `execution_strategy` deve ser `DockerExecutionStrategy`, senão `ValueError` (`DOCKER_SOURCE_REQUIRES_DOCKER_EXECUTION`); (b) `image` não pode estar em `RBRDocker.IMAGES_WITHOUT_FLOW_CODE` (as imagens genéricas da RBR), senão `ValueError` (`docker_source_image_required`); (c) `dependency_mode` é forçado para `RBRDependencyMode.IMAGE`. Nenhum subprocess de git é chamado, nem no `__init__` nem no `.deploy()`.
+
+No `.deploy()`, o painel de auditoria mostra `source` no lugar de `github_url` e `branch`, a descrição leva a imagem no lugar do repositório, e o deployment é criado **sem source**: `flow.to_deployment(...)`, com `deployment.entrypoint` sobrescrito pelo entrypoint de dentro da imagem (o `to_deployment` o calcularia a partir do arquivo local e do diretório de quem publica), e `prefect.deploy(deployment, work_pool_name=..., image=..., build=False, push=False)`. O deployment resultante não tem pull step: o run carrega o flow do `WORKDIR` da imagem.
 
 ---
 
@@ -345,6 +349,8 @@ O parâmetro `dependency_mode: str = RBRDependencyMode.AUTO_INSTALL` (presente e
 `AUTO_INSTALL` (default) injeta `PREFECT_RUNNER_AUTO_INSTALL_DEPENDENCIES=true`, fazendo o runner do Prefect instalar via `uv`, em runtime, as dependências de `[project].dependencies` do `pyproject.toml` do repositório clonado. Não injeta `EXTRA_PIP_PACKAGES`. Como o auto-install falha silenciosamente em runtime quando suas pré-condições não são satisfeitas, `DockerExecutionStrategy.validate_dependencies()` faz um **check de pré-condição read-only no `.deploy()`**: lê o `pyproject.toml` da raiz do repositório via `tomllib` e lança `ValueError` (`PYPROJECT_NOT_FOUND` ou `PREFECT_NOT_IN_PYPROJECT`) se o arquivo não existir ou não listar `prefect`. O check espelha exatamente a condição que o Prefect verifica — não há falso positivo.
 
 `PIP_PACKAGES` preserva o comportamento legado: injeta `EXTRA_PIP_PACKAGES` a partir dos requirements detectados (compatível com `requirements.txt`), processado pelo entrypoint da imagem Docker do Prefect. Não injeta a variável de auto-install nem executa o check de pré-condição.
+
+`IMAGE` não injeta nada: as dependências já estão instaladas na imagem do deploy. Não detecta requirements (o painel mostra `RequirementsMessages.FROM_IMAGE`) nem executa o check de pré-condição. É o modo que a `DockerSourceStrategy` força (Seção 4.4), e também pode ser declarado com a `GitHubSourceStrategy`, quando o código vem do clone e as dependências de uma imagem própria.
 
 `ProcessDeploy` **não expõe** `dependency_mode` (nem `image`): deploys process não gerenciam dependências — elas devem estar pré-instaladas no ambiente do worker, e a `ProcessExecutionStrategy` exibe um aviso no deploy. Passar `dependency_mode` a `ProcessDeploy` resulta em `TypeError` natural do Python.
 

@@ -116,7 +116,7 @@ Implemente os módulos nesta ordem para minimizar dependências não resolvidas:
 5. deploy.py              — depende de constants.py e _cli/
    5a. BaseSourceStrategy (classe abstrata)
    5b. GitHubSourceStrategy
-   5c. DockerSourceStrategy (esqueleto — apenas NotImplementedError)
+   5c. DockerSourceStrategy (codigo embutido na imagem; sem pull step)
    5d. BaseDeploy
    5e. DefaultDeploy
    5f. ScrapeDeploy
