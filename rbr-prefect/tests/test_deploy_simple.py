@@ -708,29 +708,8 @@ class TestGitPreFlightCheck:
         mock_panel.assert_not_called()
         mock_skipped.assert_called_once()
 
-    def test_docker_strategy_skips_checks(self, mock_git, mock_ui, flow_func):
-        """DockerSourceStrategy — run_git_checks NÃO deve ser chamado."""
-        from rbr_prefect import DefaultDeploy
-        from rbr_prefect.deploy import DockerSourceStrategy
-
-        deploy = DefaultDeploy(
-            flow_func=flow_func,
-            name="test",
-            tags=["test"],
-            entrypoint="flows/teste_flow.py:teste_flow",
-            source_strategy=DockerSourceStrategy(),
-        )
-
-        with (
-            patch(
-                "rbr_prefect.deploy.GitHubSourceStrategy.run_git_checks"
-            ) as mock_checks,
-            patch("rbr_prefect.deploy.DockerSourceStrategy.build", side_effect=NotImplementedError),
-            patch("rbr_prefect.deploy.BaseDeploy.deploy", return_value=None),
-        ):
-            deploy.deploy()
-
-        mock_checks.assert_not_called()
+    # DockerSourceStrategy nao roda checks de git: coberto em test_docker_source.py
+    # (TestDeployWithDockerSource.test_no_git_check_runs), com o deploy() de verdade.
 
     def test_run_git_checks_dirty_main(self, mock_git):
         """run_git_checks() retorna issue CHECK_DIRTY_MAIN quando repo tem alterações."""

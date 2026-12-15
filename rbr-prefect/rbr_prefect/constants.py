@@ -51,6 +51,10 @@ class RBRDocker:
 
     CERT_VOLUME = "/home/rbr-admin/certs:/host-certs:ro"
 
+    # Imagens genericas da RBR: trazem o Prefect e bibliotecas, nunca o codigo
+    # de um flow. DockerSourceStrategy as recusa.
+    IMAGES_WITHOUT_FLOW_CODE = (DEFAULT_IMAGE, SCRAPE_IMAGE, SQL_IMAGE)
+
 
 class RBRWorkPools:
     """Nomes dos work pools do Prefect configurados no servidor da RBR."""
@@ -127,14 +131,19 @@ class RBRDependencyMode:
     PIP_PACKAGES injeta EXTRA_PIP_PACKAGES (compatibilidade com requirements.txt)
     processado pelo entrypoint da imagem Docker do Prefect.
 
+    IMAGE nao injeta nada: as dependencias ja estao instaladas na imagem Docker
+    do deploy. E o unico modo valido quando o codigo tambem esta na imagem
+    (DockerSourceStrategy), que o aplica sozinha.
+
     Aplica-se apenas a deploys em imagem Docker — deploys em work pool process
     nao gerenciam dependencias (sao responsabilidade do ambiente do worker).
     """
 
     AUTO_INSTALL = "auto_install"
     PIP_PACKAGES = "pip_packages"
+    IMAGE = "image"
 
-    ALL = (AUTO_INSTALL, PIP_PACKAGES)
+    ALL = (AUTO_INSTALL, PIP_PACKAGES, IMAGE)
 
     # Valor injetado na env var de auto-install.
     ENABLED_VALUE = "true"

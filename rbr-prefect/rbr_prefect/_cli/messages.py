@@ -23,6 +23,8 @@ class DeployMessages:
 
     # Labels das linhas do painel de auditoria
     LABEL_GITHUB_URL = "github_url"
+    LABEL_SOURCE = "source"
+    SOURCE_DOCKER_IMAGE = "codigo embutido na imagem Docker"
     LABEL_BRANCH = "branch"
     LABEL_ENTRYPOINT = "entrypoint"
     LABEL_PARAMETERS = "parameters"
@@ -116,6 +118,7 @@ class RequirementsMessages:
 
     AUTO_DETECTED_PYPROJECT = "Auto-detectado via pyproject.toml"
     AUTO_DETECTED_TXT = "Auto-detectado via requirements.txt"
+    FROM_IMAGE = "Dependencias ja instaladas na imagem Docker (dependency_mode=image)"
 
     _EXPLICIT_FILE = "Arquivo explícito: {path}"
     _TRUNCATED = "... e mais {n} pacotes"
@@ -281,6 +284,21 @@ class ValidationMessages:
         "Adicione 'prefect' as dependencias, ou use dependency_mode='pip_packages'."
     )
 
+    # --- Codigo embutido na imagem (DockerSourceStrategy) ---
+    DOCKER_ENTRYPOINT_REQUIRED = (
+        "DockerSourceStrategy exige 'entrypoint': o caminho do arquivo do flow dentro "
+        "da imagem, relativo ao WORKDIR dela (ex.: 'flows/meu_flow.py' ou "
+        "'flows/meu_flow.py:meu_flow')."
+    )
+    DOCKER_ENTRYPOINT_NOT_POSIX = (
+        "O 'entrypoint' de DockerSourceStrategy e um caminho dentro da imagem Linux: "
+        "use barra normal como separador, nunca barra invertida."
+    )
+    DOCKER_SOURCE_REQUIRES_DOCKER_EXECUTION = (
+        "DockerSourceStrategy so funciona com execucao em container Docker: o codigo "
+        "esta na imagem, e um work pool do tipo process nao usa imagem."
+    )
+
     # --- Envio de e-mail (EnvioEmailTrigger) ---
     EMAIL_TO_REQUIRED = (
         "A lista de destinatarios 'to' e obrigatoria e nao pode ser vazia."
@@ -331,6 +349,16 @@ class ValidationMessages:
     @staticmethod
     def schedule_mutex() -> str:
         return ValidationMessages._SCHEDULE_MUTEX
+
+    _DOCKER_SOURCE_IMAGE_REQUIRED = (
+        "DockerSourceStrategy exige uma imagem propria, com o codigo do flow dentro. "
+        "'{image}' e uma imagem generica da RBR e nao contem o flow. Passe 'image=' "
+        "com a imagem que voce buildou (de preferencia por digest: nome@sha256:...)."
+    )
+
+    @staticmethod
+    def docker_source_image_required(image: str) -> str:
+        return ValidationMessages._DOCKER_SOURCE_IMAGE_REQUIRED.format(image=image)
 
     @staticmethod
     def dependency_mode_invalid(mode: str, allowed: str) -> str:

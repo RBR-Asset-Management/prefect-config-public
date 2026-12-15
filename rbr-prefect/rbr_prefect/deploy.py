@@ -16,6 +16,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, Callable, Generic, NoReturn, ParamSpec
 
+from prefect import deploy as prefect_deploy
 from prefect.client.schemas.schedules import (
     CronSchedule,
     IntervalSchedule,
@@ -527,27 +528,57 @@ class GitHubSourceStrategy(BaseSourceStrategy):
         return self._resolve_repo_root()
 
 
+# Separador de caminho do Windows: nunca valido num caminho dentro da imagem.
+_BACKSLASH = chr(92)
+
+
 class DockerSourceStrategy(BaseSourceStrategy):
     """
     Estrategia de source para flows cujo codigo esta embutido diretamente
     em uma imagem Docker customizada no registry da RBR.
 
-    ** NAO IMPLEMENTADO - previsto para implementacao futura. **
+    O deployment nao leva pull step: o run nao clona repositorio nenhum. O
+    container sobe no WORKDIR da imagem e carrega o flow do entrypoint, que e
+    um caminho relativo a esse WORKDIR. O que roda e exatamente o que a imagem
+    contem; por isso a imagem deve ser referenciada por digest.
 
-    Quando implementado, esta estrategia devera:
-    - Receber o caminho do entrypoint dentro da imagem como parametro obrigatorio.
-    - Retornar None em build() (sem GitRepository necessario).
-    - O deploy sera realizado via flow.deploy() diretamente, sem from_source().
+    Consequencias, aplicadas pelo BaseDeploy:
+    - nenhum check de git (o estado do repositorio local nao define o que roda);
+    - dependency_mode forcado para RBRDependencyMode.IMAGE (as dependencias
+      tambem estao na imagem);
+    - a imagem nao pode ser uma das genericas da RBR, que nao trazem flow.
     """
 
+    def __init__(self, entrypoint: str) -> None:
+        """
+        Parameters
+        ----------
+        entrypoint : str
+            Caminho do arquivo do flow dentro da imagem, relativo ao WORKDIR
+            dela, com barra normal como separador. Pode trazer o nome da funcao
+            ('flows/meu_flow.py:meu_flow'); sem ele, o nome da funcao do flow
+            e acrescentado, o que permite uma estrategia so para varios flows
+            do mesmo arquivo.
+        """
+        if not entrypoint or not entrypoint.strip():
+            raise ValueError(ValidationMessages.DOCKER_ENTRYPOINT_REQUIRED)
+
+        if _BACKSLASH in entrypoint:
+            raise ValueError(ValidationMessages.DOCKER_ENTRYPOINT_NOT_POSIX)
+
+        self._entrypoint = entrypoint.strip()
+
     def build(self) -> None:
-        raise NotImplementedError(
-            "DockerSourceStrategy ainda nao esta implementada. "
-            "Use GitHubSourceStrategy para deploys a partir do GitHub."
-        )
+        """Nao ha objeto de source: o codigo ja esta na imagem."""
+        return None
 
     def resolve_entrypoint(self, flow_func: Callable) -> str:
-        raise NotImplementedError("DockerSourceStrategy ainda nao esta implementada.")
+        """Devolve o entrypoint dentro da imagem, com o nome da funcao do flow."""
+        if ":" in self._entrypoint:
+            return self._entrypoint
+
+        underlying_func = _get_underlying_function(flow_func)
+        return f"{self._entrypoint}:{underlying_func.__name__}"
 
 
 # =============================================================================
@@ -799,6 +830,18 @@ class BaseDeploy(Generic[P]):
         else:
             self._execution_strategy = DockerExecutionStrategy()
 
+        # 6c. Codigo embutido na imagem: a imagem e a unica fonte do que roda
+        if isinstance(self._source_strategy, DockerSourceStrategy):
+            if not isinstance(self._execution_strategy, DockerExecutionStrategy):
+                raise ValueError(
+                    ValidationMessages.DOCKER_SOURCE_REQUIRES_DOCKER_EXECUTION
+                )
+
+            if image in RBRDocker.IMAGES_WITHOUT_FLOW_CODE:
+                raise ValueError(ValidationMessages.docker_source_image_required(image))
+
+            dependency_mode = RBRDependencyMode.IMAGE
+
         # 7. Resolver entrypoint
         self._entrypoint = entrypoint or self._source_strategy.resolve_entrypoint(
             flow_func
@@ -977,6 +1020,12 @@ class BaseDeploy(Generic[P]):
         if self._requirements_resolved:
             return
 
+        # Dependencias na imagem: nada a detectar nem a injetar
+        if self._dependency_mode == RBRDependencyMode.IMAGE:
+            self._requirements_detection_mode = RequirementsMessages.FROM_IMAGE
+            self._requirements_resolved = True
+            return
+
         repo_root = self._source_strategy.resolved_repo_root
         requirements = None
 
@@ -1057,16 +1106,26 @@ class BaseDeploy(Generic[P]):
     def _build_description(self) -> str:
         """Gera a descricao automatica do deploy."""
         strategy = self._source_strategy
-        file_path = self._entrypoint.split(":")[0]
-        github_url = strategy.resolved_github_url.removesuffix(".git")
-        branch = strategy.resolved_branch
-
-        file_url = f"{github_url}/blob/{branch}/{file_path}"
 
         try:
             version = importlib.metadata.version("rbr-prefect")
         except importlib.metadata.PackageNotFoundError:
             version = "dev"
+
+        if isinstance(strategy, DockerSourceStrategy):
+            return (
+                f"Flow: {self._flow_func.__name__}\n"
+                f"Source: {DeployMessages.SOURCE_DOCKER_IMAGE}\n"
+                f"Imagem: {self._image}\n"
+                f"Entrypoint: {self._entrypoint}\n"
+                f"Pacote rbr-prefect: {version}"
+            )
+
+        file_path = self._entrypoint.split(":")[0]
+        github_url = strategy.resolved_github_url.removesuffix(".git")
+        branch = strategy.resolved_branch
+
+        file_url = f"{github_url}/blob/{branch}/{file_path}"
 
         return (
             f"Flow: {self._flow_func.__name__}\n"
@@ -1288,12 +1347,18 @@ class BaseDeploy(Generic[P]):
         image = self._execution_strategy.resolve_image(self._image)
 
         # Preparar dados para o painel de auditoria
-        resolved = {
-            DeployMessages.LABEL_GITHUB_URL: self._source_strategy.resolved_github_url,
-            DeployMessages.LABEL_BRANCH: self._source_strategy.resolved_branch,
-            DeployMessages.LABEL_ENTRYPOINT: self._entrypoint,
-            DeployMessages.LABEL_NAME: deploy_name,
-        }
+        code_in_image = isinstance(self._source_strategy, DockerSourceStrategy)
+        if code_in_image:
+            resolved = {
+                DeployMessages.LABEL_SOURCE: DeployMessages.SOURCE_DOCKER_IMAGE,
+            }
+        else:
+            resolved = {
+                DeployMessages.LABEL_GITHUB_URL: self._source_strategy.resolved_github_url,
+                DeployMessages.LABEL_BRANCH: self._source_strategy.resolved_branch,
+            }
+        resolved[DeployMessages.LABEL_ENTRYPOINT] = self._entrypoint
+        resolved[DeployMessages.LABEL_NAME] = deploy_name
         # Imagem so e exibida quando a estrategia a utiliza (process retorna None)
         if image is not None:
             resolved[DeployMessages.LABEL_IMAGE] = image
@@ -1344,6 +1409,30 @@ class BaseDeploy(Generic[P]):
 
         # Exibir separador de passagem de responsabilidade
         print_handoff(deploy_name)
+
+        # Codigo embutido na imagem: deployment sem source (sem pull step), com o
+        # entrypoint de dentro da imagem. to_deployment() calcularia o entrypoint
+        # a partir do arquivo local e do diretorio de quem publica; o que vale e
+        # o caminho dentro da imagem, entao ele e escrito por cima.
+        if code_in_image:
+            deployment = self._flow_func.to_deployment(
+                name=deploy_name,
+                job_variables=job_variables,
+                parameters=self._parameters,
+                description=deploy_description,
+                tags=self._tags,
+                schedules=[self._schedule] if self._schedule else [],
+                concurrency_limit=self._concurrency_limit,
+            )
+            deployment.entrypoint = self._entrypoint
+            prefect_deploy(
+                deployment,
+                work_pool_name=self._work_pool_name,
+                image=image,
+                build=False,
+                push=False,
+            )
+            return
 
         # Construir o deployable via from_source
         deployable = self._flow_func.from_source(
