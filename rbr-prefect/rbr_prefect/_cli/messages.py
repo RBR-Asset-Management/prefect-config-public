@@ -323,6 +323,10 @@ class ValidationMessages:
         "para capturar erro de digitacao, e aceitar um id invalido em silencio "
         "faria o deploy prosseguir sem a autorizacao que o dev acreditou dar."
     )
+    _EMAIL_REMETENTE_INVALID = (
+        "Remetente invalido: '{remetente}'. Valores aceitos: {allowed}. "
+        "O deployment de envio de e-mail rejeita qualquer outra caixa de saida."
+    )
     _ATTACHMENT_INVALID_TYPE = (
         "Anexo #{index} tem tipo invalido: '{kind}'. Use um caminho (str ou Path), "
         "uma tupla (nome, bytes) ou um dict {{'name': str, 'content': str base64}}."
@@ -373,6 +377,12 @@ class ValidationMessages:
         )
 
     @staticmethod
+    def email_remetente_invalid(remetente: str, allowed: str) -> str:
+        return ValidationMessages._EMAIL_REMETENTE_INVALID.format(
+            remetente=remetente, allowed=allowed
+        )
+
+    @staticmethod
     def attachment_invalid_type(index: int, kind: str) -> str:
         return ValidationMessages._ATTACHMENT_INVALID_TYPE.format(
             index=index, kind=kind
@@ -410,6 +420,7 @@ class EmailTriggerMessages:
     RESULT_HEADER = "Envio de E-mail — Resultado"
 
     # Labels do painel de disparo
+    LABEL_FROM = "remetente"
     LABEL_TO = "destinatarios"
     LABEL_CC = "cc"
     LABEL_BCC = "bcc"

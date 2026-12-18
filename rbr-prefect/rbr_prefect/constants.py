@@ -6,6 +6,7 @@ Nenhum valor literal de configuração deve aparecer em outros arquivos do pacot
 """
 
 import re
+from typing import Literal, get_args
 
 _WEEKDAYS_EN_PT: dict[str, str] = {
     "monday": "segunda-feira",
@@ -260,13 +261,27 @@ class RBRBaseEnvVariables:
     PREFECT_RUNNER_AUTO_INSTALL_DEPENDENCIES = "PREFECT_RUNNER_AUTO_INSTALL_DEPENDENCIES"
 
 
+# Caixas de saida aceitas pelo parametro `remetente` do flow de envio de e-mail.
+# O schema do deployment declara exatamente estes valores como `enum`: o servidor
+# Prefect rejeita qualquer outro. Exportado como Literal para o caller ter
+# autocomplete e checagem de tipo.
+Remetente = Literal[
+    "notificacoes@rbrasset.com.br",
+    "informes@rbrasset.com.br",
+    "comitech@rbrasset.com.br",
+    "noreply@rbrasset.com.br",
+]
+
+
 class RBREmailFlow:
     """
     Identificadores do deployment de envio de e-mail via Microsoft Graph (Outlook).
 
     O flow correspondente vive no repositorio `fluxo-envio-email-comitech`
     (pacote `envio_email_outlook`, funcao `enviar_email`) e envia e-mails a partir
-    da caixa de integracao configurada no bloco de credenciais MSAL. Este deployment
+    da caixa escolhida no parametro `remetente` — uma das caixas em
+    `REMETENTES`, com default `DEFAULT_REMETENTE` (noreply@). A autenticacao no
+    Graph usa o bloco de credenciais MSAL (`DEFAULT_BLOCK_SLUG`). Este deployment
     e disparado por outros fluxos/scripts da RBR via EnvioEmailTrigger.
     """
 
@@ -284,3 +299,11 @@ class RBREmailFlow:
 
     # Limite de tamanho por anexo imposto pelo flow (25 MB, via Microsoft Graph).
     MAX_ATTACHMENT_SIZE = 25 * 1024 * 1024
+
+    # Caixas de saida aceitas pelo parametro `remetente`, derivadas do Literal
+    # `Remetente` para que as duas listas nunca se dessincronizem.
+    REMETENTES: tuple[str, ...] = get_args(Remetente)
+
+    # Remetente default do flow. Ate a introducao do parametro, todo e-mail saia
+    # por comitech@; quem precisa manter esse remetente deve passa-lo explicitamente.
+    DEFAULT_REMETENTE: Remetente = "noreply@rbrasset.com.br"

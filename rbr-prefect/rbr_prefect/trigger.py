@@ -23,7 +23,7 @@ from rbr_prefect._cli import (
     print_trigger_summary,
 )
 from rbr_prefect._cli.messages import ValidationMessages
-from rbr_prefect.constants import RBREmailFlow
+from rbr_prefect.constants import RBREmailFlow, Remetente
 
 # Formatos aceitos para cada anexo informado pelo dev:
 #   - str | Path        -> caminho de um arquivo local (lido e codificado em base64)
@@ -52,6 +52,14 @@ class EnvioEmailTrigger:
     - Dict `{"name": str, "content": <base64>}`: ja no formato do flow, para
       quem prefere codificar o base64 manualmente.
 
+    O `remetente` escolhe a caixa de saida e aceita apenas os valores de
+    `RBREmailFlow.REMETENTES` (tipo `Remetente`):
+    notificacoes@, informes@, comitech@ e noreply@rbrasset.com.br. O default e
+    `RBREmailFlow.DEFAULT_REMETENTE` (noreply@). Atencao: antes do parametro
+    existir, todo e-mail saia por comitech@ — quem precisa manter esse remetente
+    deve passa-lo explicitamente. Valor fora da lista levanta `ValueError` no
+    `__init__`, antes de qualquer chamada de rede.
+
     Usage
     -----
         from rbr_prefect import EnvioEmailTrigger
@@ -65,6 +73,7 @@ class EnvioEmailTrigger:
                 "relatorio.pdf",               # caminho -> base64 automatico
                 ("dados.csv", meu_csv_bytes),  # nome + bytes
             ],
+            remetente="comitech@rbrasset.com.br",  # default: noreply@
         )
 
         # Dispara e retorna imediatamente (fire-and-forget):
@@ -83,6 +92,7 @@ class EnvioEmailTrigger:
         bcc: list[str] | None = None,
         attachments: list[AttachmentInput] | None = None,
         block_slug: str = RBREmailFlow.DEFAULT_BLOCK_SLUG,
+        remetente: Remetente = RBREmailFlow.DEFAULT_REMETENTE,
     ) -> None:
         # 1. Validar campos obrigatorios
         if not to:
@@ -91,6 +101,12 @@ class EnvioEmailTrigger:
             raise ValueError(ValidationMessages.EMAIL_SUBJECT_REQUIRED)
         if not body_html:
             raise ValueError(ValidationMessages.EMAIL_BODY_REQUIRED)
+        if remetente not in RBREmailFlow.REMETENTES:
+            raise ValueError(
+                ValidationMessages.email_remetente_invalid(
+                    remetente, ", ".join(RBREmailFlow.REMETENTES)
+                )
+            )
 
         # 2. Armazenar atributos
         self._to = to
@@ -99,6 +115,7 @@ class EnvioEmailTrigger:
         self._cc = cc or []
         self._bcc = bcc or []
         self._block_slug = block_slug
+        self._remetente = remetente
 
         # 3. Normalizar anexos (le arquivos e codifica base64 — fail-early)
         self._attachments = self._normalize_attachments(attachments or [])
@@ -208,7 +225,9 @@ class EnvioEmailTrigger:
         """
         Parametros que serao enviados ao deployment do flow de e-mail.
 
-        Espelha exatamente a assinatura do flow `enviar_email`.
+        Espelha exatamente a assinatura do flow `enviar_email`. O `remetente`
+        e sempre enviado explicitamente (mesmo quando e o default), para que o
+        flow run registre de qual caixa o e-mail saiu.
         """
         return {
             "to": self._to,
@@ -218,6 +237,7 @@ class EnvioEmailTrigger:
             "bcc": self._bcc,
             "attachments": self._attachments,
             "block_slug": self._block_slug,
+            "remetente": self._remetente,
         }
 
     # -------------------------------------------------------------------------
@@ -270,6 +290,7 @@ class EnvioEmailTrigger:
         """
         if verbose:
             print_trigger_summary(
+                sender=self._remetente,
                 recipients=self._to,
                 subject=self._subject,
                 cc=self._cc,

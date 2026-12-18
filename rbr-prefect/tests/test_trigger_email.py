@@ -97,6 +97,62 @@ class TestParametros:
 
 
 # =============================================================================
+# TestRemetente
+# =============================================================================
+
+
+class TestRemetente:
+    """Valida o parametro `remetente` (caixa de saida do e-mail)."""
+
+    def test_default_e_noreply_e_vai_nos_parametros(self):
+        trigger = _make_trigger()
+        assert trigger.parameters["remetente"] == "noreply@rbrasset.com.br"
+        assert trigger.parameters["remetente"] == RBREmailFlow.DEFAULT_REMETENTE
+
+    def test_remetentes_aceitos_sao_os_quatro_do_flow(self):
+        assert set(RBREmailFlow.REMETENTES) == {
+            "notificacoes@rbrasset.com.br",
+            "informes@rbrasset.com.br",
+            "comitech@rbrasset.com.br",
+            "noreply@rbrasset.com.br",
+        }
+
+    @pytest.mark.parametrize("remetente", RBREmailFlow.REMETENTES)
+    def test_cada_remetente_valido_e_repassado(self, remetente, mock_run_deployment):
+        trigger = _make_trigger(remetente=remetente)
+        assert trigger.parameters["remetente"] == remetente
+
+        trigger.run(verbose=False)
+        _, kwargs = mock_run_deployment.call_args
+        assert kwargs["parameters"]["remetente"] == remetente
+
+    @pytest.mark.parametrize(
+        "remetente",
+        ["fulano@rbrasset.com.br", "COMITECH@rbrasset.com.br", "comitech", ""],
+    )
+    def test_remetente_invalido_levanta_erro_sem_tocar_a_rede(
+        self, remetente, mock_run_deployment
+    ):
+        with pytest.raises(ValueError) as excinfo:
+            _make_trigger(remetente=remetente)
+
+        mensagem = str(excinfo.value)
+        for aceito in RBREmailFlow.REMETENTES:
+            assert aceito in mensagem
+        mock_run_deployment.assert_not_called()
+
+    def test_resumo_exibe_o_remetente(self, mock_run_deployment):
+        trigger = _make_trigger(remetente="informes@rbrasset.com.br")
+        with patch("rbr_prefect.trigger.print_trigger_summary") as summary, patch(
+            "rbr_prefect.trigger.print_trigger_result"
+        ):
+            trigger.run(verbose=True)
+
+        _, kwargs = summary.call_args
+        assert kwargs["sender"] == "informes@rbrasset.com.br"
+
+
+# =============================================================================
 # TestNormalizacaoAnexos
 # =============================================================================
 

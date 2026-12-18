@@ -390,6 +390,7 @@ def confirm_git_issues() -> bool:
 
 
 def print_trigger_summary(
+    sender: str,
     recipients: list[str],
     subject: str,
     cc: list[str],
@@ -402,6 +403,8 @@ def print_trigger_summary(
 
     Parameters
     ----------
+    sender : str
+        Caixa de saida (remetente) pela qual o e-mail sera enviado.
     recipients : list[str]
         Destinatarios principais (to).
     subject : str
@@ -419,6 +422,7 @@ def print_trigger_summary(
     table.add_column("Campo", style="cyan")
     table.add_column("Valor", style="white")
 
+    table.add_row(EmailTriggerMessages.LABEL_FROM, sender)
     table.add_row(EmailTriggerMessages.LABEL_TO, ", ".join(recipients))
     if cc:
         table.add_row(EmailTriggerMessages.LABEL_CC, ", ".join(cc))

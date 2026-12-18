@@ -57,6 +57,34 @@ deploy.schedule(cron=every().weekday.at("09:00"))
 deploy.deploy()
 ```
 
+## Envio de e-mail (`EnvioEmailTrigger`)
+
+Dispara o flow de envio de e-mail (Microsoft Graph / Outlook) já registrado no
+servidor Prefect:
+
+```python
+from rbr_prefect import EnvioEmailTrigger
+
+trigger = EnvioEmailTrigger(
+    to=["fulano@rbrasset.com.br"],
+    subject="Relatório diário",
+    body_html="<p>Segue em anexo o relatório.</p>",
+    attachments=["relatorio.pdf"],
+    remetente="comitech@rbrasset.com.br",
+)
+trigger.run()            # dispara e retorna
+# trigger.run(wait=True) # ou aguarda o envio terminar
+```
+
+O parâmetro `remetente` escolhe a caixa de saída e aceita apenas
+`notificacoes@`, `informes@`, `comitech@` e `noreply@rbrasset.com.br` (tipo
+`Remetente` em `rbr_prefect.constants`). O padrão é `noreply@rbrasset.com.br`.
+Um valor fora da lista levanta `ValueError` na construção do trigger.
+
+> **Mudança de comportamento (1.2.0):** antes, todo e-mail saía por
+> `comitech@rbrasset.com.br`. Agora o padrão do flow é `noreply@`. Para
+> continuar enviando por `comitech@`, passe `remetente="comitech@rbrasset.com.br"`.
+
 ---
 
 ## Documentação
