@@ -436,6 +436,3 @@ class EmailTriggerMessages:
     # Modos de execucao
     MODE_WAIT = "aguarda conclusao"
     MODE_FIRE_AND_FORGET = "dispara e retorna"
-
-
-__all__ = ["_localize_weekdays", "_localize_months"]

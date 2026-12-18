@@ -13,9 +13,11 @@ import re
 import subprocess
 import tomllib
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Generic, NoReturn, ParamSpec
+from typing import Any, NoReturn
 
+from cron_descriptor import CasingTypeEnum, Options, get_description
 from prefect import deploy as prefect_deploy
 from prefect.client.schemas.schedules import (
     CronSchedule,
@@ -24,11 +26,14 @@ from prefect.client.schemas.schedules import (
 )
 from prefect.runner.storage import GitRepository
 from prefect_github import GitHubCredentials
+from requirements_detector import RequirementsNotFound, find_requirements
+from requirements_detector.detect import from_requirements_txt
 
 from rbr_prefect import _interaction
 from rbr_prefect._cli import (
     confirm_advanced_schedule,
     confirm_concurrency_limit,
+    confirm_deploy,
     confirm_git_issues,
     confirm_work_pool_override,
     print_audit_panel,
@@ -37,7 +42,6 @@ from rbr_prefect._cli import (
     print_git_check_panel,
     print_git_check_skipped,
     print_git_issues_accepted,
-    confirm_deploy,
     print_handoff,
     print_pending_acks_panel,
     print_requirements_panel,
@@ -52,7 +56,9 @@ from rbr_prefect._cli.messages import (
 )
 from rbr_prefect.constants import (
     RBRAcknowledgements,
+    RBRBaseEnvVariables,
     RBRBlocks,
+    RBRDateTimeConvention,
     RBRDependencyMode,
     RBRDocker,
     RBRGitChecks,
@@ -60,18 +66,8 @@ from rbr_prefect.constants import (
     RBRNonInteractive,
     RBRPrefectServer,
     RBRWorkPools,
-    RBRDateTimeConvention,
-    RBRBaseEnvVariables,
 )
-
 from rbr_prefect.cron import CronBuilder
-
-from cron_descriptor import get_description, Options, CasingTypeEnum
-
-from requirements_detector import find_requirements, RequirementsNotFound
-from requirements_detector.detect import from_requirements_txt
-
-P = ParamSpec("P")
 
 
 def _get_underlying_function(flow_func: Callable) -> Callable:
@@ -570,7 +566,7 @@ class DockerSourceStrategy(BaseSourceStrategy):
 
     def build(self) -> None:
         """Nao ha objeto de source: o codigo ja esta na imagem."""
-        return None
+        return
 
     def resolve_entrypoint(self, flow_func: Callable) -> str:
         """Devolve o entrypoint dentro da imagem, com o nome da funcao do flow."""
@@ -626,7 +622,7 @@ class BaseExecutionStrategy(ABC):
         Sobrescrito por DockerExecutionStrategy para garantir as pre-condicoes
         do auto-install via uv.
         """
-        return None
+        return
 
     def pre_deploy_notices(self) -> list[str]:
         """Avisos a exibir no terminal durante o deploy. Default: nenhum."""
@@ -660,9 +656,8 @@ class DockerExecutionStrategy(BaseExecutionStrategy):
             env[RBRBaseEnvVariables.PREFECT_RUNNER_AUTO_INSTALL_DEPENDENCIES] = (
                 RBRDependencyMode.ENABLED_VALUE
             )
-        elif dependency_mode == RBRDependencyMode.PIP_PACKAGES:
-            if requirements_env:
-                env[RBRBaseEnvVariables.EXTRA_PIP_PACKAGES] = requirements_env
+        elif dependency_mode == RBRDependencyMode.PIP_PACKAGES and requirements_env:
+            env[RBRBaseEnvVariables.EXTRA_PIP_PACKAGES] = requirements_env
 
         return env
 
@@ -728,7 +723,7 @@ class ProcessExecutionStrategy(BaseExecutionStrategy):
 # =============================================================================
 
 
-class BaseDeploy(Generic[P]):
+class BaseDeploy[**P]:
     """
     Classe base para deploys de flows Prefect da RBR.
 
@@ -833,7 +828,9 @@ class BaseDeploy(Generic[P]):
         # 6c. Codigo embutido na imagem: a imagem e a unica fonte do que roda
         if isinstance(self._source_strategy, DockerSourceStrategy):
             if not isinstance(self._execution_strategy, DockerExecutionStrategy):
-                raise ValueError(
+                # ValueError e nao TypeError: e uma combinacao invalida de
+                # configuracao do deploy, reportada como as demais validacoes.
+                raise ValueError(  # noqa: TRY004
                     ValidationMessages.DOCKER_SOURCE_REQUIRES_DOCKER_EXECUTION
                 )
 
@@ -1245,9 +1242,10 @@ class BaseDeploy(Generic[P]):
                 descriptor = descriptor.capitalize()
                 self._cron_descriptor = descriptor
 
-            except Exception:
-                # Fallback silencioso: descricao legivel ausente, mas o cron_string
-                # continua sendo aplicado corretamente no deploy.
+            except Exception:  # noqa: BLE001
+                # Fallback silencioso e intencionalmente amplo: a descricao e apenas
+                # cosmetica (painel de auditoria) e nenhuma falha do cron_descriptor
+                # deve impedir o deploy — o cron_string continua sendo aplicado.
                 self._cron_descriptor = None
 
         if interval is not None:
@@ -1367,7 +1365,7 @@ class BaseDeploy(Generic[P]):
 
         if self._schedule is not None:
             resolved[DeployMessages.LABEL_SCHEDULE] = (
-                f"{self._cron_descriptor} ({str(self._schedule)})"
+                f"{self._cron_descriptor} ({self._schedule!s})"
                 if self._cron_descriptor
                 else str(self._schedule)
             )
@@ -1456,7 +1454,7 @@ class BaseDeploy(Generic[P]):
         )
 
 
-class DefaultDeploy(BaseDeploy[P]):
+class DefaultDeploy[**P](BaseDeploy[P]):
     """
     Deploy padrao para flows da RBR.
 
@@ -1507,7 +1505,7 @@ class DefaultDeploy(BaseDeploy[P]):
         )
 
 
-class SQLDeploy(BaseDeploy[P]):
+class SQLDeploy[**P](BaseDeploy[P]):
     """
     Deploy para flows que precisam de drivers de conexão com SQL Server.
 
@@ -1557,7 +1555,7 @@ class SQLDeploy(BaseDeploy[P]):
         )
 
 
-class ScrapeDeploy(BaseDeploy[P]):
+class ScrapeDeploy[**P](BaseDeploy[P]):
     """
     Deploy para flows de scraping que utilizam Playwright.
 
@@ -1611,7 +1609,7 @@ class ScrapeDeploy(BaseDeploy[P]):
         )
 
 
-class ProcessDeploy(BaseDeploy[P]):
+class ProcessDeploy[**P](BaseDeploy[P]):
     """
     Deploy para flows que rodam em um worker do tipo process.
 

@@ -1,5 +1,5 @@
-from pydantic import Field, SecretStr
 from prefect.blocks.core import Block
+from pydantic import Field, SecretStr
 
 
 # prefect block register --file ./caminho-arquivo-onde-define-o-bloco.py

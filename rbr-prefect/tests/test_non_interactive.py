@@ -101,8 +101,10 @@ class TestInteractionResolution:
             _interaction,
             "_argv",
             lambda: [
-                f"{RBRNonInteractive.FLAG_ACCEPT_GIT_ISSUES}"
-                f"={RBRGitChecks.DIRTY_MAIN},{RBRGitChecks.UNPUSHED_MAIN}"
+                (
+                    f"{RBRNonInteractive.FLAG_ACCEPT_GIT_ISSUES}"
+                    f"={RBRGitChecks.DIRTY_MAIN},{RBRGitChecks.UNPUSHED_MAIN}"
+                )
             ],
         )
         assert _interaction.accepted_git_issues() == {
@@ -278,11 +280,11 @@ class TestConfigAcksInteractive:
         Negacao de prompt continua sendo SystemExit(0) — decisao do usuario, nao
         falta de autorizacao.
         """
-        with patch(
-            "rbr_prefect.deploy.confirm_concurrency_limit", return_value=False
+        with (
+            patch("rbr_prefect.deploy.confirm_concurrency_limit", return_value=False),
+            pytest.raises(SystemExit) as exc_info,
         ):
-            with pytest.raises(SystemExit) as exc_info:
-                _make_deploy(flow_func, concurrency_limit=1)
+            _make_deploy(flow_func, concurrency_limit=1)
         assert exc_info.value.code == 0
 
     def test_ack_suppresses_advanced_schedule_prompt(
@@ -325,9 +327,9 @@ class TestEofBackstop:
                 "rbr_prefect.deploy.confirm_concurrency_limit", side_effect=raise_eof
             ),
             patch("rbr_prefect.deploy.print_pending_acks_panel") as mock_panel,
+            pytest.raises(SystemExit) as exc_info,
         ):
-            with pytest.raises(SystemExit) as exc_info:
-                _make_deploy(flow_func, concurrency_limit=1)
+            _make_deploy(flow_func, concurrency_limit=1)
 
         assert exc_info.value.code == RBRNonInteractive.EXIT_CODE
         labels = [label for label, _ in mock_panel.call_args[0][0]]
@@ -351,9 +353,9 @@ class TestEofBackstop:
             patch("rbr_prefect.deploy.print_handoff") as mock_handoff,
             p1,
             p2,
+            pytest.raises(SystemExit) as exc_info,
         ):
-            with pytest.raises(SystemExit) as exc_info:
-                deploy.deploy()
+            deploy.deploy()
 
         assert exc_info.value.code == RBRNonInteractive.EXIT_CODE
         mock_handoff.assert_not_called()
@@ -409,9 +411,9 @@ class TestEofBackstop:
             patch("rbr_prefect.deploy.print_pending_acks_panel") as mock_panel,
             p1,
             p2,
+            pytest.raises(SystemExit) as exc_info,
         ):
-            with pytest.raises(SystemExit) as exc_info:
-                deploy.deploy()
+            deploy.deploy()
 
         assert exc_info.value.code == RBRNonInteractive.EXIT_CODE
         instructions = " ".join(
@@ -431,9 +433,11 @@ class TestConfigAcksWithoutTerminal:
     def test_missing_ack_exits_with_code_two(
         self, mock_git, mock_ui, flow_func, no_terminal
     ):
-        with patch("rbr_prefect.deploy.print_pending_acks_panel"):
-            with pytest.raises(SystemExit) as exc_info:
-                _make_deploy(flow_func, concurrency_limit=1)
+        with (
+            patch("rbr_prefect.deploy.print_pending_acks_panel"),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            _make_deploy(flow_func, concurrency_limit=1)
         assert exc_info.value.code == RBRNonInteractive.EXIT_CODE
 
     def test_prompt_never_called_without_terminal(
@@ -446,9 +450,9 @@ class TestConfigAcksWithoutTerminal:
         with (
             patch("rbr_prefect.deploy.confirm_concurrency_limit") as mock_confirm,
             patch("rbr_prefect.deploy.print_pending_acks_panel"),
+            pytest.raises(SystemExit),
         ):
-            with pytest.raises(SystemExit):
-                _make_deploy(flow_func, concurrency_limit=1)
+            _make_deploy(flow_func, concurrency_limit=1)
         mock_confirm.assert_not_called()
 
     def test_both_config_acks_reported_together(
@@ -458,11 +462,13 @@ class TestConfigAcksWithoutTerminal:
         As duas confirmacoes visiveis no __init__ sao reportadas na mesma execucao.
         Sem isso um agente descobriria uma pendencia por execucao.
         """
-        with patch("rbr_prefect.deploy.print_pending_acks_panel") as mock_panel:
-            with pytest.raises(SystemExit):
-                _make_deploy(
-                    flow_func, work_pool_name=OTHER_POOL, concurrency_limit=1
-                )
+        with (
+            patch("rbr_prefect.deploy.print_pending_acks_panel") as mock_panel,
+            pytest.raises(SystemExit),
+        ):
+            _make_deploy(
+                flow_func, work_pool_name=OTHER_POOL, concurrency_limit=1
+            )
 
         reported = mock_panel.call_args[0][0]
         labels = [label for label, _ in reported]
@@ -476,9 +482,11 @@ class TestConfigAcksWithoutTerminal:
         Sem declaracao de modo, a instrucao da flag de modo entra no relatorio —
         senao o agente resolveria os acks e ainda travaria na revisao final.
         """
-        with patch("rbr_prefect.deploy.print_pending_acks_panel") as mock_panel:
-            with pytest.raises(SystemExit):
-                _make_deploy(flow_func, concurrency_limit=1)
+        with (
+            patch("rbr_prefect.deploy.print_pending_acks_panel") as mock_panel,
+            pytest.raises(SystemExit),
+        ):
+            _make_deploy(flow_func, concurrency_limit=1)
 
         instructions = " ".join(
             instruction for _, instruction in mock_panel.call_args[0][0]
@@ -488,9 +496,11 @@ class TestConfigAcksWithoutTerminal:
     def test_report_omits_mode_instruction_when_declared(
         self, mock_git, mock_ui, flow_func, non_interactive
     ):
-        with patch("rbr_prefect.deploy.print_pending_acks_panel") as mock_panel:
-            with pytest.raises(SystemExit):
-                _make_deploy(flow_func, concurrency_limit=1)
+        with (
+            patch("rbr_prefect.deploy.print_pending_acks_panel") as mock_panel,
+            pytest.raises(SystemExit),
+        ):
+            _make_deploy(flow_func, concurrency_limit=1)
 
         labels = [label for label, _ in mock_panel.call_args[0][0]]
         assert labels == [RBRAcknowledgements.CONCURRENCY_LIMIT]
@@ -512,9 +522,11 @@ class TestConfigAcksWithoutTerminal:
         import datetime
 
         deploy = _make_deploy(flow_func)
-        with patch("rbr_prefect.deploy.print_pending_acks_panel") as mock_panel:
-            with pytest.raises(SystemExit) as exc_info:
-                deploy.schedule(interval=datetime.timedelta(hours=1))
+        with (
+            patch("rbr_prefect.deploy.print_pending_acks_panel") as mock_panel,
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            deploy.schedule(interval=datetime.timedelta(hours=1))
 
         assert exc_info.value.code == RBRNonInteractive.EXIT_CODE
         labels = [label for label, _ in mock_panel.call_args[0][0]]
@@ -589,9 +601,9 @@ class TestFinalConfirmation:
             patch("rbr_prefect.deploy.print_handoff") as mock_handoff,
             p1,
             p2,
+            pytest.raises(SystemExit) as exc_info,
         ):
-            with pytest.raises(SystemExit) as exc_info:
-                deploy.deploy()
+            deploy.deploy()
 
         assert exc_info.value.code == RBRNonInteractive.EXIT_CODE
         mock_handoff.assert_not_called()

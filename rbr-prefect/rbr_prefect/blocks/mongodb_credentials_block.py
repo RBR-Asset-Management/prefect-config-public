@@ -1,7 +1,7 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, SecretStr
 from prefect.blocks.core import Block
+from pydantic import BaseModel, Field, SecretStr
 
 
 class MongoDBConnection(BaseModel):

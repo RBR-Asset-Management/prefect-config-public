@@ -23,9 +23,9 @@ __version__ = "1.1.0"
 
 __all__ = [
     "DefaultDeploy",
-    "ProcessDeploy",
-    "ScrapeDeploy",
-    "SQLDeploy",
     "EnvioEmailTrigger",
+    "ProcessDeploy",
+    "SQLDeploy",
+    "ScrapeDeploy",
     "__version__",
 ]

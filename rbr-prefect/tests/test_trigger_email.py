@@ -10,7 +10,6 @@ import pytest
 from rbr_prefect import EnvioEmailTrigger
 from rbr_prefect.constants import RBREmailFlow
 
-
 # =============================================================================
 # Fixtures
 # =============================================================================

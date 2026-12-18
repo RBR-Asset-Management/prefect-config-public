@@ -3,10 +3,9 @@ from enum import Enum
 from typing import Any
 
 # 2. Dependências externas
+from prefect.blocks.core import Block
 from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy.engine.url import URL, make_url
-from prefect.blocks.core import Block
-
 
 # ---------------------------------------------------------------------------
 # Enums de drivers — espelho fiel do prefect-sqlalchemy original

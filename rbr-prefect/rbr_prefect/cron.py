@@ -28,7 +28,6 @@ rbr_prefect.cron é baseado em no pacote cron-builder.
 Acesse a documentação completa e mais exemplos em: [cron-builder](https://pypi.org/project/cron-builder/)
 """
 
-from cron_builder import CronBuilder, Weekday, Month
+from cron_builder import CronBuilder, Month, Weekday
 
-
-__all__ = ["CronBuilder", "Weekday", "Month"]
+__all__ = ["CronBuilder", "Month", "Weekday"]

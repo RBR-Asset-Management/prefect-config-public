@@ -1,5 +1,5 @@
-from pydantic import BaseModel, Field, SecretStr
 from prefect.blocks.core import Block
+from pydantic import BaseModel, Field, SecretStr
 
 
 class UserCredentials(BaseModel):

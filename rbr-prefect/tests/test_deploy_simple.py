@@ -1,5 +1,4 @@
 # standard library
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 # third-party
@@ -217,8 +216,6 @@ class TestOverride:
         assert result["country_name"] == "Argentina"
 
     def test_override_invalid_key_raises(self, flow_func):
-        from rbr_prefect._cli.messages import ValidationMessages
-
         deploy = self._make_deploy(flow_func)
         with pytest.raises(ValueError) as exc_info:
             deploy.override(nonexistent_param="value")
@@ -339,7 +336,7 @@ class TestSchedule:
 
         # Simula a composição do label que .deploy() usaria no resolved dict
         assert deploy._cron_descriptor is not None
-        label_value = f"{deploy._cron_descriptor} | {str(deploy._schedule)}"
+        label_value = f"{deploy._cron_descriptor} | {deploy._schedule!s}"
         assert deploy._cron_descriptor in label_value
         assert str(deploy._schedule) in label_value
 
@@ -350,9 +347,9 @@ class TestSchedule:
         with (
             patch("rbr_prefect._cli.ui.Confirm.ask", return_value=False),
             patch("rbr_prefect._cli.ui._console"),
+            pytest.raises(SystemExit) as exc_info,
         ):
-            with pytest.raises(SystemExit) as exc_info:
-                deploy.schedule(interval=datetime.timedelta(hours=1))
+            deploy.schedule(interval=datetime.timedelta(hours=1))
         assert exc_info.value.code == 0
 
 
@@ -402,7 +399,7 @@ class TestJobVariables:
         assert result == {"only": True}
 
     def test_env_key_not_overridable_via_extra(self, mock_git, flow_func):
-        from rbr_prefect.constants import RBRBaseEnvVariables, RBRPrefectServer
+        from rbr_prefect.constants import RBRBaseEnvVariables
 
         deploy = self._make_deploy(flow_func, extra_job_variables={"env": {"bad": "x"}})
         result = deploy._resolve_job_variables()
@@ -624,9 +621,9 @@ class TestGitPreFlightCheck:
 
     def test_issues_show_prompt(self, mock_git, mock_ui, flow_func):
         """run_git_checks retorna issues — confirm_git_issues deve ser chamado; se True, prossegue."""
-        from rbr_prefect.deploy import GitCheckIssue
         from rbr_prefect._cli.messages import GitCheckMessages
         from rbr_prefect.constants import RBRGitChecks
+        from rbr_prefect.deploy import GitCheckIssue
 
         fake_issue = GitCheckIssue(
             id=RBRGitChecks.DIRTY_MAIN,
@@ -654,9 +651,9 @@ class TestGitPreFlightCheck:
 
     def test_issues_deny_raises_systemexit(self, mock_git, mock_ui, flow_func):
         """confirm_git_issues retorna False — deve levantar SystemExit(0)."""
-        from rbr_prefect.deploy import GitCheckIssue
         from rbr_prefect._cli.messages import GitCheckMessages
         from rbr_prefect.constants import RBRGitChecks
+        from rbr_prefect.deploy import GitCheckIssue
 
         fake_issue = GitCheckIssue(
             id=RBRGitChecks.DIRTY_MAIN,
@@ -672,9 +669,9 @@ class TestGitPreFlightCheck:
             ),
             patch("rbr_prefect.deploy.print_git_check_panel"),
             patch("rbr_prefect.deploy.confirm_git_issues", return_value=False),
+            pytest.raises(SystemExit) as exc_info,
         ):
-            with pytest.raises(SystemExit) as exc_info:
-                deploy.deploy()
+            deploy.deploy()
 
         assert exc_info.value.code == 0
 
@@ -713,9 +710,10 @@ class TestGitPreFlightCheck:
 
     def test_run_git_checks_dirty_main(self, mock_git):
         """run_git_checks() retorna issue CHECK_DIRTY_MAIN quando repo tem alterações."""
-        from rbr_prefect.deploy import GitHubSourceStrategy
-        from rbr_prefect._cli.messages import GitCheckMessages
         from unittest.mock import MagicMock
+
+        from rbr_prefect._cli.messages import GitCheckMessages
+        from rbr_prefect.deploy import GitHubSourceStrategy
 
         strategy = GitHubSourceStrategy(
             github_url="https://github.com/org/repo.git",
@@ -741,9 +739,10 @@ class TestGitPreFlightCheck:
 
     def test_run_git_checks_unpushed_main(self, mock_git):
         """run_git_checks() retorna issue CHECK_UNPUSHED_MAIN quando há commits não pushed."""
-        from rbr_prefect.deploy import GitHubSourceStrategy
-        from rbr_prefect._cli.messages import GitCheckMessages
         from unittest.mock import MagicMock
+
+        from rbr_prefect._cli.messages import GitCheckMessages
+        from rbr_prefect.deploy import GitHubSourceStrategy
 
         strategy = GitHubSourceStrategy(
             github_url="https://github.com/org/repo.git",
@@ -769,8 +768,9 @@ class TestGitPreFlightCheck:
 
     def test_run_git_checks_clean_returns_empty_list(self, mock_git):
         """run_git_checks() retorna [] quando tudo está limpo."""
-        from rbr_prefect.deploy import GitHubSourceStrategy
         from unittest.mock import MagicMock
+
+        from rbr_prefect.deploy import GitHubSourceStrategy
 
         strategy = GitHubSourceStrategy(
             github_url="https://github.com/org/repo.git",
@@ -793,9 +793,10 @@ class TestGitPreFlightCheck:
 
     def test_run_git_checks_subprocess_error_captured_as_issue(self, mock_git):
         """Subprocess com returncode=1 gera issue CHECK_SUBPROCESS_ERROR sem propagar exceção."""
-        from rbr_prefect.deploy import GitHubSourceStrategy
-        from rbr_prefect._cli.messages import GitCheckMessages
         from unittest.mock import MagicMock
+
+        from rbr_prefect._cli.messages import GitCheckMessages
+        from rbr_prefect.deploy import GitHubSourceStrategy
 
         strategy = GitHubSourceStrategy(
             github_url="https://github.com/org/repo.git",
@@ -827,9 +828,10 @@ class TestGitPreFlightCheck:
 
     def test_run_git_checks_no_submodules_skips_submodule_checks(self, mock_git):
         """Quando git submodule status retorna vazio, checks 2, 4 e 5 não geram issues."""
-        from rbr_prefect.deploy import GitHubSourceStrategy
-        from rbr_prefect._cli.messages import GitCheckMessages
         from unittest.mock import MagicMock
+
+        from rbr_prefect._cli.messages import GitCheckMessages
+        from rbr_prefect.deploy import GitHubSourceStrategy
 
         strategy = GitHubSourceStrategy(
             github_url="https://github.com/org/repo.git",
@@ -913,9 +915,9 @@ class TestDependencyMode:
             self._make_deploy(flow_func, dependency_mode="modo_invalido")
 
     def test_validate_missing_pyproject_raises(self, fake_repo_root):
-        from rbr_prefect.deploy import DockerExecutionStrategy
-        from rbr_prefect.constants import RBRDependencyMode
         from rbr_prefect._cli.messages import ValidationMessages
+        from rbr_prefect.constants import RBRDependencyMode
+        from rbr_prefect.deploy import DockerExecutionStrategy
 
         strategy = DockerExecutionStrategy()
         with pytest.raises(ValueError) as exc_info:
@@ -925,9 +927,9 @@ class TestDependencyMode:
         assert ValidationMessages.PYPROJECT_NOT_FOUND in str(exc_info.value)
 
     def test_validate_pyproject_without_prefect_raises(self, fake_repo_root):
-        from rbr_prefect.deploy import DockerExecutionStrategy
-        from rbr_prefect.constants import RBRDependencyMode
         from rbr_prefect._cli.messages import ValidationMessages
+        from rbr_prefect.constants import RBRDependencyMode
+        from rbr_prefect.deploy import DockerExecutionStrategy
 
         (fake_repo_root / "pyproject.toml").write_text(
             '[project]\nname = "x"\ndependencies = ["pandas>=2.0"]\n'
@@ -940,8 +942,8 @@ class TestDependencyMode:
         assert ValidationMessages.PREFECT_NOT_IN_PYPROJECT in str(exc_info.value)
 
     def test_validate_pyproject_with_prefect_ok(self, fake_repo_root):
-        from rbr_prefect.deploy import DockerExecutionStrategy
         from rbr_prefect.constants import RBRDependencyMode
+        from rbr_prefect.deploy import DockerExecutionStrategy
 
         (fake_repo_root / "pyproject.toml").write_text(
             '[project]\nname = "x"\ndependencies = ["prefect>=3.0.0", "pandas"]\n'
@@ -951,8 +953,8 @@ class TestDependencyMode:
         strategy.validate_dependencies(fake_repo_root, RBRDependencyMode.AUTO_INSTALL)
 
     def test_validate_skips_when_pip_packages(self, fake_repo_root):
-        from rbr_prefect.deploy import DockerExecutionStrategy
         from rbr_prefect.constants import RBRDependencyMode
+        from rbr_prefect.deploy import DockerExecutionStrategy
 
         # Sem pyproject.toml, mas modo pip_packages — nao valida, nao levanta
         strategy = DockerExecutionStrategy()

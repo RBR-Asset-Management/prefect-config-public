@@ -1,6 +1,6 @@
 # standard library
+from collections.abc import Generator
 from pathlib import Path
-from typing import Generator
 from unittest.mock import MagicMock, patch
 
 # third-party
@@ -35,7 +35,7 @@ def interactive_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(RBRNonInteractive.ENV_NON_INTERACTIVE, raising=False)
     monkeypatch.delenv(RBRNonInteractive.ENV_ACCEPT_GIT_ISSUES, raising=False)
     monkeypatch.delenv(GitCheckMessages.BYPASS_ENV_VAR, raising=False)
-    monkeypatch.setattr(_interaction, "_argv", lambda: [])
+    monkeypatch.setattr(_interaction, "_argv", list)
     monkeypatch.setattr(_interaction, "stdin_is_tty", lambda: True)
 
 
